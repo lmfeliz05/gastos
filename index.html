@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-W0SuJc/k1dvNuOput5fmA3VhcL/8/2W68Xm5aS9ngEw='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qSY5nB/YidGUop/koa+k6GZ+eoW1F/OXjt1EDiCMdnY='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#1b3fae">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Gastos">
 <link rel="manifest" href="app.webmanifest"><link rel="icon" href="icono-192.png"><link rel="apple-touch-icon" href="icono-180.png">
@@ -419,17 +419,23 @@ const sacarCola = k => guarda('cg_cola', cola().filter(x => x.clave !== k));
 async function enviarCola() {
   let n = 0;
   for (const m of cola()) {
-    try { await llamar('guardar', m); sacarCola(m.clave); n++; }
+    try { const r = await llamar('guardar', m); sacarCola(m.clave); n++; if (r.aviso) avisoFoto = r.aviso; }
     catch (e) { if (e.red || e.acceso) throw e; encolar(Object.assign(m, { error: e.message })); }
   }
   return n;
 }
-let enviando = false;
+/** Cambia solo la franja de arriba, sin tocar lo que se está usando. */
+function pintarAviso() { const a = $('#app .aviso.cola[data-a=verCola]'); if (a) { const t = document.createElement('div'); t.innerHTML = avisoCola(); const n = $('[data-a=verCola]', t); if (n) a.replaceWith(n); } }
+let enviando = false, avisoFoto = '';
 async function intentarCola() {
   if (enviando || ocupado || !d || !cola().some(m => !m.error)) return;
-  enviando = true;
-  try { const n = await enviarCola(); if (n) { listo(n === 1 ? 'Se envió 1 registro que estaba guardado en este equipo' : 'Se enviaron ' + n + ' registros que estaban guardados en este equipo'); pintar(); } } catch (e) { /* sigue sin señal */ }
-  enviando = false;
+  enviando = true; pintarAviso(); let sigue = false;
+  const refrescar = () => { if ((document.activeElement || {}).id === 'q') $('#res').innerHTML = lista(); else pintar(); };
+  try {
+    const n = await enviarCola(); if (n) listo(avisoFoto || (n === 1 ? 'Registro enviado' : 'Se enviaron ' + n + ' registros'));
+    sigue = cola().some(m => !m.error);
+  } catch (e) { if (e.red) sinSenal = sinSenal || (saca('cg_copia', null) || {}).fecha || ''; }
+  enviando = false; avisoFoto = ''; refrescar(); if (sigue) setTimeout(intentarCola, 0);
 }
 /** Al volver a la app después de un rato, trae lo que se registró desde otro equipo. No interrumpe si se está escribiendo. */
 let cargado = 0;
@@ -556,7 +562,7 @@ function vInicio() {
 }
 function avisoCola() {
   const c = cola(), f = sinSenal && new Date(sinSenal);
-  return (f ? `<div class="aviso cola" role="status"><span>Sin conexión. Son los datos del ${f.getDate()} ${MES[f.getMonth()]}, ${dos(f.getHours())}:${dos(f.getMinutes())}</span></div>` : '') + (!c.length ? '' : `<button class="aviso cola" data-a="verCola"><span>${c.length === 1 ? '1 registro guardado en este equipo, sin enviar' : c.length + ' registros guardados en este equipo, sin enviar'}</span>${ic('der')}</button>`);
+  return (f ? `<div class="aviso cola" role="status"><span>Sin conexión. Son los datos del ${f.getDate()} ${MES[f.getMonth()]}, ${dos(f.getHours())}:${dos(f.getMinutes())}</span></div>` : '') + (!c.length ? '' : `<button class="aviso cola" data-a="verCola"><span>${enviando ? (c.length === 1 ? 'Enviando 1 registro' : 'Enviando ' + c.length + ' registros') : c.length === 1 ? '1 registro guardado en este equipo, sin enviar' : c.length + ' registros guardados en este equipo, sin enviar'}</span>${ic('der')}</button>`);
 }
 function vMovs() {
   return cabeza('Movimientos', elige()) + `<main><div class="herr" style="${pc() ? '' : 'display:contents'}"><div class="busca">${ic('busca')}<input id="q" type="search" placeholder="Buscar por nombre, factura o monto" aria-label="Buscar" value="${esc(D.q)}" autocomplete="off"></div><div class="chips">${[['todos', 'Todos'], ['Gasto', 'Gastos'], ['Entrada', 'Entradas'], ['foto', 'Con comprobante'], ['anulados', 'Anulados']].map(f => `<button class="chip ${D.filtro === f[0] ? 'si' : ''}" data-a="filtro" data-f="${f[0]}" aria-pressed="${D.filtro === f[0]}">${f[1]}</button>`).join('')}</div></div><div id="res" style="display:grid;gap:14px">${lista()}</div></main>`;
@@ -654,6 +660,11 @@ async function guardarForm(btn) {
   if (F.modo === 'No aplica') e.tasa = F.tasa;
   if (F.foto) e.foto = { tipo: F.foto.tipo, base64: F.foto.base64, nombre: F.foto.nombre };
   if (F.quitarFoto && !F.foto) e.quitarFoto = true;
+  // Lo nuevo se guarda primero en el equipo y se envía por detrás: así no hay que esperar a Google.
+  if (!F.no && encolar(e)) {
+    guarda('cg_ultimo', { proyecto: e.proyecto, forma: e.pago === 'Pagado' ? e.forma : saca('cg_ultimo', {}).forma });
+    quitar(capaForm()); pintar(); listo('Guardado'); setTimeout(intentarCola, 0); return;
+  }
   await hacer(btn, async () => {
     let txt;
     try { const r = await llamar('guardar', e); sacarCola(e.clave); txt = r.aviso || (F.no ? 'Cambios guardados' : 'Guardado con el No. ' + r.no); }
@@ -816,7 +827,7 @@ const A = {
   historial: (b, e) => hacer(null, async () => { const r = await llamar('historial'); abrir('Historial de cambios', () => ({ cuerpo: r.filas.length ? `<div class="lista">${r.filas.map(x => `<div class="mov" style="grid-template-columns:1fr"><span><b>${esc(x.accion)}${x.no ? ' No. ' + x.no : ''}</b><span style="overflow-wrap:anywhere">${esc(x.detalle)}</span><small>${fch(x.fecha)} ${esc(x.fecha.slice(11, 16))}${x.usuario ? ' · ' + esc(x.usuario) : ''}</small></span></div>`).join('')}</div>` : vacio('Sin cambios todavía', 'Aquí queda todo lo que se registre.') }), { fijo: true, sec: 'historial', clase: 'media' }); }),
   ayuda: () => abrir('Ayuda', () => ({ cuerpo: AYUDA.map(a => `<div class="panel"><h2 style="margin-bottom:4px">${a[0]}</h2><p>${a[1]}</p></div>`).join('') }), { fijo: true, sec: 'ayuda', clase: 'fichas' }),
   excel, bajarFoto: () => { const r = fotoAbierta; if (r) entregar(new File([deB64(r.base64)], r.nombre || 'Comprobante', { type: r.tipo })); },
-  verCola, colaEnviar: (b, e) => hacer(e, async () => { const n = await enviarCola(); pintar(); listo(cola().length ? 'Quedan ' + cola().length + ' por corregir' : n === 1 ? 'Se envió 1 registro' : 'Se enviaron ' + n + ' registros'); }),
+  verCola: () => enviando ? listo('Se están enviando') : verCola(), colaEnviar: (b, e) => hacer(e, async () => { const n = await enviarCola(); pintar(); listo(cola().length ? 'Quedan ' + cola().length + ' por corregir' : n === 1 ? 'Se envió 1 registro' : 'Se enviaron ' + n + ' registros'); }),
   colaEditar: b => { const m = cola().find(x => x.clave === b.k); if (!m) return; quitar(cima()); const f = m.foto; nuevoMov(m.tipo, Object.assign({}, m, { foto: f ? Object.assign({ vista: /^image/.test(f.tipo) ? 'data:' + f.tipo + ';base64,' + f.base64 : '' }, f) : null })); },
   colaBorrar: async b => { if (await confirmar('¿Eliminar este registro?', 'Solo existe en este equipo: no se puede recuperar.', 'Eliminar', true)) { sacarCola(b.k); pintar(); } },
   reintentar: () => iniciar()

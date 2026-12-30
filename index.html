@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qSY5nB/YidGUop/koa+k6GZ+eoW1F/OXjt1EDiCMdnY='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Gs2S/8nAH9yJlf7q++edQMnhl1Utobq7U7q9Etv2tUs='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#1b3fae">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Gastos">
 <link rel="manifest" href="app.webmanifest"><link rel="icon" href="icono-192.png"><link rel="apple-touch-icon" href="icono-180.png">
@@ -332,10 +332,10 @@ var Motor = (function Motor_() {
   return { MODOS: MODOS, r2: r2, esFecha: esFecha, igual: igual, esta: esta, calcular: calcular, completar: completar, resumen: resumen, presupuestos: presupuestos, usado: usado, errores: errores, dudas: dudas, estado: estado, dinero: dinero };
 })();
 'use strict';
-// Une la página con la hoja de Google. El enlace trae después de # el número de la app y su clave: web/#NUMERO.CLAVE
+// Une la página con la hoja de Google. El enlace trae la clave después de #: web/#CLAVE. El número de la app lo pone armar.js y no sirve sin la clave.
 // Esa parte nunca viaja al sitio donde está la página.
 const GOOGLE = 'https://script.google.com/macros/s/';
-const leerEnlace = t => { const m = /(?:^|#)([\w-]{20,})\.([\w-]{32,})\s*$/.exec(String(t || '').trim()); return m && { app: m[1], clave: m[2] }; };
+const APP = 'AKfycbzAgBNy2Up3bQRKKO_Bzosb9yh5thZhM8XIXfSKpiy8NRcdQk-TkrVF7GarrQJWt56L3Q', leerEnlace = t => { const m = /(?:^|#)([a-z2-9]{10})$/.exec(String(t || '').trim()); return m && { app: APP, clave: m[1] }; };
 const acceso = () => saca('cg_acceso', null);
 const conAcceso = () => !!acceso();
 function tomarAcceso(t) { const a = leerEnlace(t); return !!a && guarda('cg_acceso', a); }
